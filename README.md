@@ -2,13 +2,13 @@
 
 *[Читать на русском](README.ru.md)*
 
-An MCP (Model Context Protocol) server that wraps the [Upservice Public API](https://public.upservice.io/redoc) so Claude (or any MCP client) can manage employees, projects, sprints, tasks, tags, directories, and channel messages directly.
+An MCP (Model Context Protocol) server that wraps the [Upservice Public API](https://public.upservice.io/redoc) so Claude (or any MCP client) can manage employees, projects, sprints, tasks, tags, directories, contacts, sales pipelines, and channel messages directly.
 
 Built from the OpenAPI spec at `https://public.upservice.io/openapi.json`, verified against the live API.
 
 ## What it can do
 
-60 tools covering:
+68 tools covering:
 
 - **Employees** — list employees
 - **Projects** — list, create, get, update, delete, set managers/members, mark completed
@@ -16,6 +16,8 @@ Built from the OpenAPI spec at `https://public.upservice.io/openapi.json`, verif
 - **Tags** — list, create, update, delete, assign/unassign to tasks/chats/assets/contacts/attachments, list the tags on one entity
 - **Tasks** — list/search, create, get, update, delete, attachments, status changes, effort estimation, worklog (read entries / log effort), agreement (approval) workflow actions, co-responsibles, agreement/acquaintance sheets
 - **Directories** (custom reference catalogs) — list/create/get/update/delete directories and their records, plus bulk relation management (linking records to tasks, projects, orders, etc.)
+- **Contacts** — list/search with filters (status, responsible, company, channel, tags, creation date, etc.), get, create, partially update, archive, restore. As with task filters, the live API applies only the last of several `id`/`status`/`responsible`/`company`/`channel`/`channel_kind` values, so the tool takes one value per call (`tags_ids` accepts several)
+- **Pipelines** (sales funnels) — list, get; each pipeline carries its statuses (stages)
 - **Channels & files** — load/send chat messages, send channel messages, upload files, get file download URLs
 
 Every write tool exposes the well-documented fields explicitly (validated), and most also accept an `extra_fields` dict for advanced/uncommon fields documented in the Upservice API but not modeled individually.

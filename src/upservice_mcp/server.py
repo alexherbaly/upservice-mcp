@@ -5,7 +5,7 @@ MCP Server for the Upservice Public API (https://public.upservice.io).
 Upservice is a project/task management and CRM platform. This server wraps the
 public REST API (OpenAPI spec at https://public.upservice.io/openapi.json) and
 exposes tools for working with employees, projects, sprints, tasks, tags,
-directories/directory records, and channel messages.
+directories/directory records, contacts, sales pipelines, and channel messages.
 
 Authentication:
     Upservice uses a simple API-key scheme. The key is sent as the raw value of
@@ -142,6 +142,13 @@ class DirectoryRelationType(str, Enum):
     ASSET = "asset"
     REQUEST = "request"
     TICKET = "ticket"
+
+
+class ContactStatusFilter(str, Enum):
+    ACTIVE = "active"
+    ARCHIVED = "archived"
+    VERIFIED = "verified"
+    UNASSEMBLED = "unassembled"
 
 
 # ---------------------------------------------------------------------------
@@ -1799,6 +1806,276 @@ async def upservice_bulk_update_directory_relations(params: BulkUpdateRelationsI
     try:
         body = {"relations": [r.model_dump(mode="json") for r in params.relations]}
         data = await _request("POST", f"/v1/directory-records/{params.record_id}/relations/bulk-update", json_body=body)
+        return _ok(data)
+    except Exception as e:
+        return _handle_api_error(e)
+
+
+# ===========================================================================
+# CONTACTS
+# ===========================================================================
+
+class ListContactsInput(PaginationInput):
+    search: Optional[str] = Field(default=None, description="Search contacts by name, email, phone, or chat text")
+    id: Optional[List[int]] = Field(default=None, description="Filter by contact ID. Pass a single value (see the tool description).")
+    status: Optional[List[ContactStatusFilter]] = Field(default=None, description="Filter by status: active, archived, verified, unassembled. Pass a single value (see the tool description).")
+    responsible: Optional[List[int]] = Field(default=None, description="Filter by responsible employee ID. Pass a single value (see the tool description).")
+    company: Optional[List[int]] = Field(default=None, description="Filter by contact company ID. Pass a single value (see the tool description).")
+    is_individual: Optional[bool] = Field(default=None, description="Filter by the individual-company flag")
+    is_archived: Optional[bool] = Field(default=None, description="Filter by the archived flag")
+    is_offline: Optional[bool] = Field(default=None, description="true = only contacts without a linked employee")
+    created_at_gte: Optional[str] = Field(default=None, description="Created at (from), ISO 8601")
+    created_at_lte: Optional[str] = Field(default=None, description="Created at (to), ISO 8601")
+    channel: Optional[List[int]] = Field(default=None, description="Filter by channel ID. Pass a single value (see the tool description).")
+    channel_kind: Optional[List[str]] = Field(default=None, description="Filter by channel kind (e.g. email). Pass a single value (see the tool description).")
+    tags_condition: Optional[TagsCondition] = Field(default=None, description="How to combine tags_ids: contains_any, contains_all, not_contain_all, untagged, any")
+    tags_ids: Optional[List[str]] = Field(default=None, description="Filter by one or more tag UUIDs")
+
+
+@mcp.tool(
+    name="upservice_list_contacts",
+    annotations={"title": "List Upservice Contacts", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
+)
+async def upservice_list_contacts(params: ListContactsInput) -> str:
+    """List/search contacts with optional filters. Only contacts visible to the API key are returned.
+
+    `id`, `status`, `responsible`, `company`, `channel` and `channel_kind` are lists in the API
+    schema, but the live API (verified 2026-11-05) applies only the LAST repeated value — e.g.
+    status=["active", "archived"] silently returns just the archived contacts. To avoid wrong
+    results, this tool rejects lists of 2+ values for those filters; call it once per value
+    and merge. `tags_ids` is not affected and accepts several UUIDs.
+
+    Args:
+        params (ListContactsInput): limit, offset, search, id, status, responsible, company,
+            is_individual, is_archived, is_offline, created_at_gte/lte, channel, channel_kind,
+            tags_condition, tags_ids (all optional except pagination defaults)
+
+    Returns:
+        str: JSON page (count, next, previous, results) of contacts (id, names, emails, phones,
+            position, status, is_archived, company, responsible, chats, created_at).
+    """
+    multi = [
+        name for name in ("id", "status", "responsible", "company", "channel", "channel_kind")
+        if len(getattr(params, name) or []) > 1
+    ]
+    if multi:
+        return (
+            f"Error: pass a single value for {', '.join(multi)}. The live Upservice API applies only the "
+            "last of several values, so a multi-value filter would return wrong results. Call "
+            "upservice_list_contacts once per value and merge."
+        )
+    try:
+        p = params.model_dump(exclude={"status", "tags_condition"})
+        if params.status:
+            p["status"] = [st.value for st in params.status]
+        if params.tags_condition:
+            p["tags_condition"] = params.tags_condition.value
+        data = await _request("GET", "/v1/contacts", params=p)
+        return _ok(data)
+    except Exception as e:
+        return _handle_api_error(e)
+
+
+class ContactIdInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    contact_id: int = Field(..., description="The Upservice contact ID")
+
+
+@mcp.tool(
+    name="upservice_get_contact",
+    annotations={"title": "Get Upservice Contact", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
+)
+async def upservice_get_contact(params: ContactIdInput) -> str:
+    """Get a single contact by ID.
+
+    Args:
+        params (ContactIdInput): contact_id (int)
+
+    Returns:
+        str: JSON of the contact (id, names, emails, phones, position, status, is_archived,
+            company, responsible, chats, created_at).
+    """
+    try:
+        data = await _request("GET", f"/v1/contacts/{params.contact_id}")
+        return _ok(data)
+    except Exception as e:
+        return _handle_api_error(e)
+
+
+class CreateContactInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    first_name: str = Field(..., description="Contact first name", min_length=1, max_length=255)
+    last_name: Optional[str] = Field(default=None, description="Last name", max_length=255)
+    middle_name: Optional[str] = Field(default=None, description="Middle name", max_length=255)
+    emails: Optional[List[str]] = Field(default=None, description="Email addresses")
+    phones: Optional[List[str]] = Field(default=None, description="Phone numbers")
+    position: Optional[str] = Field(default=None, description="Job position")
+    birthday: Optional[str] = Field(default=None, description="Birthday, YYYY-MM-DD")
+    responsible: Optional[int] = Field(default=None, description="Responsible employee ID")
+    company: Optional[int] = Field(default=None, description="Existing contact company ID to attach")
+    company_is_individual: Optional[bool] = Field(default=None, description="Create an individual company when `company` is omitted (the server defaults to an individual company)")
+    company_title: Optional[str] = Field(default=None, description="Title of a new contact company to create and attach", max_length=512)
+    company_vat_number: Optional[str] = Field(default=None, description="VAT number of the new contact company", max_length=127)
+
+
+@mcp.tool(
+    name="upservice_create_contact",
+    annotations={"title": "Create Upservice Contact", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
+)
+async def upservice_create_contact(params: CreateContactInput) -> str:
+    """Create a new contact. Pass `company` (existing ID) or `company_title` to attach a company.
+
+    Args:
+        params (CreateContactInput): first_name (required), last_name, middle_name, emails, phones,
+            position, birthday, responsible, company, company_is_individual, company_title,
+            company_vat_number
+
+    Returns:
+        str: JSON of the created contact, including its ID.
+    """
+    try:
+        data = await _request("POST", "/v1/contacts", json_body=params.model_dump())
+        return _ok(data)
+    except Exception as e:
+        return _handle_api_error(e)
+
+
+class UpdateContactInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    contact_id: int = Field(..., description="The Upservice contact ID to update")
+    first_name: Optional[str] = Field(default=None, description="New first name", min_length=1, max_length=255)
+    last_name: Optional[str] = Field(default=None, description="New last name", max_length=255)
+    middle_name: Optional[str] = Field(default=None, description="New middle name", max_length=255)
+    emails: Optional[List[str]] = Field(default=None, description="New full list of email addresses (replaces the current list)")
+    phones: Optional[List[str]] = Field(default=None, description="New full list of phone numbers (replaces the current list)")
+    position: Optional[str] = Field(default=None, description="New job position")
+    birthday: Optional[str] = Field(default=None, description="New birthday, YYYY-MM-DD")
+    responsible: Optional[int] = Field(default=None, description="New responsible employee ID")
+    company: Optional[int] = Field(default=None, description="Contact company ID. Omit to leave unchanged; pass null to detach the company (when the server allows it).")
+
+
+@mcp.tool(
+    name="upservice_update_contact",
+    annotations={"title": "Update Upservice Contact", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
+)
+async def upservice_update_contact(params: UpdateContactInput) -> str:
+    """Partially update a contact's fields.
+
+    Only fields you explicitly pass are sent — an omitted field is left unchanged, while an
+    explicit `null` (e.g. company=null) is sent as-is.
+
+    Args:
+        params (UpdateContactInput): contact_id (int) plus any fields to change
+
+    Returns:
+        str: JSON of the updated contact.
+    """
+    try:
+        body = params.model_dump(exclude={"contact_id"}, exclude_unset=True)
+        data = await _request(
+            "PATCH", f"/v1/contacts/{params.contact_id}", json_body=body, strip_body_none=False
+        )
+        return _ok(data)
+    except Exception as e:
+        return _handle_api_error(e)
+
+
+@mcp.tool(
+    name="upservice_archive_contact",
+    annotations={"title": "Archive Upservice Contact", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
+)
+async def upservice_archive_contact(params: ContactIdInput) -> str:
+    """Archive a contact. It can be brought back with upservice_restore_contact.
+
+    Args:
+        params (ContactIdInput): contact_id (int)
+
+    Returns:
+        str: JSON of the archived contact.
+    """
+    try:
+        data = await _request("POST", f"/v1/contacts/{params.contact_id}/archive")
+        return _ok(data)
+    except Exception as e:
+        return _handle_api_error(e)
+
+
+@mcp.tool(
+    name="upservice_restore_contact",
+    annotations={"title": "Restore Upservice Contact", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
+)
+async def upservice_restore_contact(params: ContactIdInput) -> str:
+    """Restore an archived contact.
+
+    Args:
+        params (ContactIdInput): contact_id (int)
+
+    Returns:
+        str: JSON of the restored contact.
+    """
+    try:
+        data = await _request("POST", f"/v1/contacts/{params.contact_id}/restore")
+        return _ok(data)
+    except Exception as e:
+        return _handle_api_error(e)
+
+
+# ===========================================================================
+# PIPELINES (sales funnels)
+# ===========================================================================
+
+class ListPipelinesInput(PaginationInput):
+    pass
+
+
+@mcp.tool(
+    name="upservice_list_pipelines",
+    annotations={"title": "List Upservice Pipelines", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
+)
+async def upservice_list_pipelines(params: ListPipelinesInput) -> str:
+    """List the workspace's sales funnels (pipelines), each with its statuses (stages).
+
+    Args:
+        params (ListPipelinesInput): limit (1-100, default 25), offset (default 0)
+
+    Returns:
+        str: JSON page (count, next, previous, results) of pipelines (id, name, is_default,
+            restrict_transitions, forbid_entity_duplication, statuses[id, name, color,
+            sort_order, status_type, collect_failure_reason]).
+    """
+    try:
+        data = await _request("GET", "/v1/pipelines", params=params.model_dump())
+        return _ok(data)
+    except Exception as e:
+        return _handle_api_error(e)
+
+
+class PipelineIdInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pipeline_id: int = Field(..., description="The Upservice pipeline (sales funnel) ID")
+
+
+@mcp.tool(
+    name="upservice_get_pipeline",
+    annotations={"title": "Get Upservice Pipeline", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
+)
+async def upservice_get_pipeline(params: PipelineIdInput) -> str:
+    """Get a single sales funnel (pipeline) with its statuses (stages).
+
+    There is no separate statuses endpoint — statuses come inside the pipeline object.
+
+    Args:
+        params (PipelineIdInput): pipeline_id (int)
+
+    Returns:
+        str: JSON of the pipeline (id, name, is_default, restrict_transitions,
+            forbid_entity_duplication, statuses[id, name, color, sort_order, status_type,
+            collect_failure_reason]).
+    """
+    try:
+        data = await _request("GET", f"/v1/pipelines/{params.pipeline_id}")
         return _ok(data)
     except Exception as e:
         return _handle_api_error(e)

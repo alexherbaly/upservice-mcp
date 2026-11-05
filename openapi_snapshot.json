@@ -489,6 +489,323 @@
         }
       }
     },
+    "/v1/channels/": {
+      "get": {
+        "tags": [
+          "Channels"
+        ],
+        "summary": "List Channels",
+        "description": "List channels of the workspace.",
+        "operationId": "list_channels_v1_channels__get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 25,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Offset for pagination",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Offset for pagination"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search channels by name.",
+              "title": "Search"
+            },
+            "description": "Search channels by name."
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by channel IDs.",
+              "title": "Id"
+            },
+            "description": "Filter by channel IDs."
+          },
+          {
+            "name": "uuid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by channel UUID.",
+              "title": "Uuid"
+            },
+            "description": "Filter by channel UUID."
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelKindFilter"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by channel kind. telephony also matches mango-office, beeline, telphin, rostelecom, and sipuni.",
+              "title": "Kind"
+            },
+            "description": "Filter by channel kind. telephony also matches mango-office, beeline, telphin, rostelecom, and sipuni."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelStatusFilter"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by status: error, connected, disconnected.",
+              "title": "Status"
+            },
+            "description": "Filter by status: error, connected, disconnected."
+          },
+          {
+            "name": "is_active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by active flag.",
+              "title": "Is Active"
+            },
+            "description": "Filter by active flag."
+          },
+          {
+            "name": "is_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by archived flag.",
+              "title": "Is Archived"
+            },
+            "description": "Filter by archived flag."
+          },
+          {
+            "name": "responsible",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by responsible employee IDs.",
+              "title": "Responsible"
+            },
+            "description": "Filter by responsible employee IDs."
+          },
+          {
+            "name": "contact",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by a contact that has a chat in the channel.",
+              "title": "Contact"
+            },
+            "description": "Filter by a contact that has a chat in the channel."
+          },
+          {
+            "name": "created_at_gte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created at (from), ISO 8601.",
+              "title": "Created At Gte"
+            },
+            "description": "Created at (from), ISO 8601."
+          },
+          {
+            "name": "created_at_lte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created at (to), ISO 8601.",
+              "title": "Created At Lte"
+            },
+            "description": "Created at (to), ISO 8601."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetChannelsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/channels/{channel_id}": {
+      "get": {
+        "tags": [
+          "Channels"
+        ],
+        "summary": "Get Channel",
+        "description": "Get a channel by ID.",
+        "operationId": "get_channel_v1_channels__channel_id__get",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Channel Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/files/": {
       "post": {
         "tags": [
@@ -1929,10 +2246,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter by task kind. If omitted, only task, meeting, agreement, acquaintance and agreement_task are returned.",
+              "description": "Filter by task kind. If omitted, ticket and lead are excluded; only task, meeting, agreement, acquaintance and agreement_task are returned.",
               "title": "Kind"
             },
-            "description": "Filter by task kind. If omitted, only task, meeting, agreement, acquaintance and agreement_task are returned."
+            "description": "Filter by task kind. If omitted, ticket and lead are excluded; only task, meeting, agreement, acquaintance and agreement_task are returned."
           },
           {
             "name": "project",
@@ -2242,6 +2559,69 @@
               "title": "Status"
             },
             "description": "Filter by task status. Repeat the parameter for multiple values (OR)."
+          },
+          {
+            "name": "pipeline",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by funnel ID. Repeat the parameter for multiple values. Use with kind=lead.",
+              "title": "Pipeline"
+            },
+            "description": "Filter by funnel ID. Repeat the parameter for multiple values. Use with kind=lead."
+          },
+          {
+            "name": "pipeline_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by funnel stage ID. Repeat the parameter for multiple values. Use with kind=lead.",
+              "title": "Pipeline Status"
+            },
+            "description": "Filter by funnel stage ID. Repeat the parameter for multiple values. Use with kind=lead."
+          },
+          {
+            "name": "source_contact",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter leads by contact IDs stored on the lead. Repeat the parameter for multiple values.",
+              "title": "Source Contact"
+            },
+            "description": "Filter leads by contact IDs stored on the lead. Repeat the parameter for multiple values."
           }
         ],
         "responses": {
@@ -2272,7 +2652,7 @@
           "Tasks"
         ],
         "summary": "Create Task",
-        "description": "Create a task. Supports kinds: task, meeting, agreement, acquaintance, agreement_task, ticket. Required fields depend on kind.",
+        "description": "Create a task. Supports kinds: task, meeting, agreement, acquaintance, agreement_task, ticket, lead. Required fields depend on kind.",
         "operationId": "create_task_v1_tasks_post",
         "requestBody": {
           "required": true,
@@ -2518,6 +2898,182 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GetTaskAttachmentsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/pipeline-transitions": {
+      "get": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "List Lead Pipeline Transitions",
+        "description": "History of funnel and stage changes for a lead, newest first. Each row stores the funnel and the stage before and after the change. Returns 404 when the task is not a lead.",
+        "operationId": "list_lead_pipeline_transitions_v1_tasks__task_id__pipeline_transitions_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 25,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Offset for pagination",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Offset for pagination"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetPipelineTransitionsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/pipeline-status": {
+      "put": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Transition Lead Pipeline Status",
+        "description": "Move a lead to another stage of its current funnel.",
+        "operationId": "transition_lead_pipeline_status_v1_tasks__task_id__pipeline_status_put",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransitionLeadPipelineStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/pipeline": {
+      "put": {
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Change Lead Pipeline",
+        "description": "Move a lead to another funnel and stage.",
+        "operationId": "change_lead_pipeline_v1_tasks__task_id__pipeline_put",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeLeadPipelineRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
                 }
               }
             }
@@ -3815,6 +4371,667 @@
           }
         }
       }
+    },
+    "/v1/contacts": {
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "List Contacts",
+        "description": "List contacts with filters.",
+        "operationId": "list_contacts_v1_contacts_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 25,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Offset for pagination",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Offset for pagination"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search contacts by name, email, phone, or chat text.",
+              "title": "Search"
+            },
+            "description": "Search contacts by name, email, phone, or chat text."
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by contact IDs.",
+              "title": "Id"
+            },
+            "description": "Filter by contact IDs."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContactStatusFilter"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by status: active, archived, verified, unassembled.",
+              "title": "Status"
+            },
+            "description": "Filter by status: active, archived, verified, unassembled."
+          },
+          {
+            "name": "responsible",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by responsible employee IDs.",
+              "title": "Responsible"
+            },
+            "description": "Filter by responsible employee IDs."
+          },
+          {
+            "name": "company",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by contact company IDs.",
+              "title": "Company"
+            },
+            "description": "Filter by contact company IDs."
+          },
+          {
+            "name": "is_individual",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by individual company flag.",
+              "title": "Is Individual"
+            },
+            "description": "Filter by individual company flag."
+          },
+          {
+            "name": "is_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by archived flag.",
+              "title": "Is Archived"
+            },
+            "description": "Filter by archived flag."
+          },
+          {
+            "name": "is_offline",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "True for contacts without a linked employee.",
+              "title": "Is Offline"
+            },
+            "description": "True for contacts without a linked employee."
+          },
+          {
+            "name": "created_at_gte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created at (from), ISO 8601.",
+              "title": "Created At Gte"
+            },
+            "description": "Created at (from), ISO 8601."
+          },
+          {
+            "name": "created_at_lte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Created at (to), ISO 8601.",
+              "title": "Created At Lte"
+            },
+            "description": "Created at (to), ISO 8601."
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by channel IDs.",
+              "title": "Channel"
+            },
+            "description": "Filter by channel IDs."
+          },
+          {
+            "name": "channel_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by channel kind.",
+              "title": "Channel Kind"
+            },
+            "description": "Filter by channel kind."
+          },
+          {
+            "name": "tags_condition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TagsListCondition"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter contacts by tags.",
+              "title": "Tags Condition"
+            },
+            "description": "Filter contacts by tags."
+          },
+          {
+            "name": "tags_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tag UUIDs used with tags_condition.",
+              "title": "Tags Ids"
+            },
+            "description": "Tag UUIDs used with tags_condition."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetContactsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Create Contact",
+        "description": "Create a contact. first_name is required. Pass company or company_title to attach a company.",
+        "operationId": "create_contact_v1_contacts_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateContactRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/contacts/{contact_id}": {
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Get Contact",
+        "description": "Get a contact by ID.",
+        "operationId": "get_contact_v1_contacts__contact_id__get",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Contact Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Update Contact",
+        "description": "Update a contact. Omitted fields stay unchanged.",
+        "operationId": "update_contact_v1_contacts__contact_id__patch",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Contact Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContactRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/contacts/{contact_id}/archive": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Archive Contact",
+        "description": "Archive a contact.",
+        "operationId": "archive_contact_v1_contacts__contact_id__archive_post",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Contact Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/contacts/{contact_id}/restore": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Restore Contact",
+        "description": "Restore an archived contact.",
+        "operationId": "restore_contact_v1_contacts__contact_id__restore_post",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Contact Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pipelines": {
+      "get": {
+        "tags": [
+          "Pipelines"
+        ],
+        "summary": "List Pipelines",
+        "description": "List sales funnels of the workspace.",
+        "operationId": "list_pipelines_v1_pipelines_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size",
+              "default": 25,
+              "title": "Limit"
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Offset for pagination",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Offset for pagination"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetPipelinesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pipelines/{pipeline_id}": {
+      "get": {
+        "tags": [
+          "Pipelines"
+        ],
+        "summary": "Get Pipeline",
+        "description": "Get a sales funnel and its stages.",
+        "operationId": "get_pipeline_v1_pipelines__pipeline_id__get",
+        "parameters": [
+          {
+            "name": "pipeline_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Pipeline Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4226,6 +5443,44 @@
         ],
         "title": "BulkUpdateDirectoryRelationsRequest"
       },
+      "ChangeLeadPipelineRequest": {
+        "properties": {
+          "pipeline": {
+            "type": "integer",
+            "title": "Pipeline",
+            "description": "Target funnel ID"
+          },
+          "pipeline_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline Status",
+            "description": "Stage ID in the target funnel. Defaults to the first new stage."
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason",
+            "description": "Failure reason ID, required for stages that collect one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pipeline"
+        ],
+        "title": "ChangeLeadPipelineRequest"
+      },
       "ChangeProjectManagersRequest": {
         "properties": {
           "employees": {
@@ -4263,6 +5518,230 @@
           "employees"
         ],
         "title": "ChangeProjectMembersRequest"
+      },
+      "ChannelAssistant": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ChannelAssistant"
+      },
+      "ChannelKindFilter": {
+        "type": "string",
+        "enum": [
+          "website",
+          "telegram",
+          "email",
+          "online-chat",
+          "website-form",
+          "whatsapp",
+          "telephony",
+          "mango-office",
+          "beeline",
+          "telphin",
+          "rostelecom",
+          "sipuni",
+          "integration",
+          "personal-telegram",
+          "avito",
+          "max",
+          "max-bot",
+          "viber-bot",
+          "vk-community",
+          "instagram",
+          "whatsapp-business",
+          "facebook"
+        ],
+        "title": "ChannelKindFilter"
+      },
+      "ChannelResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Uuid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "status_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Description"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "responsible": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelResponsible"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allow_ai_support": {
+            "type": "boolean",
+            "title": "Allow Ai Support",
+            "default": false
+          },
+          "allow_ticket_support": {
+            "type": "boolean",
+            "title": "Allow Ticket Support",
+            "default": false
+          },
+          "auto_move_ticket_to_on_hold": {
+            "type": "boolean",
+            "title": "Auto Move Ticket To On Hold",
+            "default": false
+          },
+          "auto_pause_operator_sla_on_hold": {
+            "type": "boolean",
+            "title": "Auto Pause Operator Sla On Hold",
+            "default": false
+          },
+          "auto_generate_ticket_title": {
+            "type": "boolean",
+            "title": "Auto Generate Ticket Title",
+            "default": false
+          },
+          "only_channel_tags_on_tickets": {
+            "type": "boolean",
+            "title": "Only Channel Tags On Tickets",
+            "default": false
+          },
+          "assistant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelAssistant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "uuid",
+          "name",
+          "kind",
+          "is_active"
+        ],
+        "title": "ChannelResponse"
+      },
+      "ChannelResponsible": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ChannelResponsible"
+      },
+      "ChannelStatusFilter": {
+        "type": "string",
+        "enum": [
+          "error",
+          "connected",
+          "disconnected"
+        ],
+        "title": "ChannelStatusFilter"
       },
       "ChatMessage": {
         "properties": {
@@ -4457,6 +5936,290 @@
         ],
         "title": "CompleteRequire"
       },
+      "ContactChat": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "uuid": {
+            "type": "string",
+            "title": "Uuid"
+          },
+          "channel_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Uuid"
+          },
+          "channel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Name"
+          },
+          "channel_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Kind"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "uuid"
+        ],
+        "title": "ContactChat"
+      },
+      "ContactCompany": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "is_individual": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Individual"
+          },
+          "vat_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ContactCompany"
+      },
+      "ContactEmployee": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ContactEmployee"
+      },
+      "ContactResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
+          "emails": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Emails"
+          },
+          "phones": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Phones"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "is_archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Archived"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactCompany"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "responsible": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactEmployee"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chats": {
+            "items": {
+              "$ref": "#/components/schemas/ContactChat"
+            },
+            "type": "array",
+            "title": "Chats"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ContactResponse"
+      },
+      "ContactStatusFilter": {
+        "type": "string",
+        "enum": [
+          "active",
+          "archived",
+          "verified",
+          "unassembled"
+        ],
+        "title": "ContactStatusFilter"
+      },
       "CreateChatRoomMessageRequest": {
         "properties": {
           "content": {
@@ -4515,6 +6278,158 @@
           "content"
         ],
         "title": "CreateChatRoomMessageRequest"
+      },
+      "CreateContactRequest": {
+        "properties": {
+          "first_name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "First Name",
+            "description": "Contact first name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
+          "emails": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emails"
+          },
+          "phones": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phones"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "birthday": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthday"
+          },
+          "responsible": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsible",
+            "description": "Responsible employee ID"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company",
+            "description": "Existing contact company ID"
+          },
+          "company_is_individual": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Is Individual",
+            "description": "Create an individual company when company is omitted. Defaults to an individual company on the server when omitted."
+          },
+          "company_title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Title",
+            "description": "Title of a new contact company"
+          },
+          "company_vat_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 127
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Vat Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_name"
+        ],
+        "title": "CreateContactRequest"
       },
       "CreateDirectoryRecordRequest": {
         "properties": {
@@ -5150,7 +7065,31 @@
                 "type": "null"
               }
             ],
-            "description": "Ticket/SLA metadata"
+            "description": "Ticket metadata, or lead contacts and amount"
+          },
+          "pipeline": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline",
+            "description": "Funnel ID. Required for lead."
+          },
+          "pipeline_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline Status",
+            "description": "Funnel stage ID. Optional for lead; the first new stage is used when omitted."
           },
           "parent": {
             "anyOf": [
@@ -6069,6 +8008,49 @@
         ],
         "title": "FileUrlResponse"
       },
+      "GetChannelsResponse": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelResponse"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "results"
+        ],
+        "title": "GetChannelsResponse"
+      },
       "GetChatMessagesResponse": {
         "properties": {
           "messages": {
@@ -6099,6 +8081,49 @@
           "offset"
         ],
         "title": "GetChatMessagesResponse"
+      },
+      "GetContactsResponse": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ContactResponse"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "results"
+        ],
+        "title": "GetContactsResponse"
       },
       "GetDirectoriesResponse": {
         "properties": {
@@ -6206,6 +8231,92 @@
           "results"
         ],
         "title": "GetEmployeesResponse"
+      },
+      "GetPipelineTransitionsResponse": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineTransitionResponse"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "results"
+        ],
+        "title": "GetPipelineTransitionsResponse"
+      },
+      "GetPipelinesResponse": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineResponse"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "results"
+        ],
+        "title": "GetPipelinesResponse"
       },
       "GetProjectsResponse": {
         "properties": {
@@ -6484,6 +8595,11 @@
             "type": "integer",
             "title": "Count"
           },
+          "has_next": {
+            "type": "boolean",
+            "title": "Has Next",
+            "default": false
+          },
           "room_uuids": {
             "items": {},
             "type": "array",
@@ -6567,6 +8683,234 @@
           "comment"
         ],
         "title": "MessengerMessageKind"
+      },
+      "PipelineRef": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PipelineRef"
+      },
+      "PipelineResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "restrict_transitions": {
+            "type": "boolean",
+            "title": "Restrict Transitions"
+          },
+          "forbid_entity_duplication": {
+            "type": "boolean",
+            "title": "Forbid Entity Duplication"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineStatusResponse"
+            },
+            "type": "array",
+            "title": "Statuses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_default",
+          "restrict_transitions",
+          "forbid_entity_duplication"
+        ],
+        "title": "PipelineResponse"
+      },
+      "PipelineStatusRef": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status_type": {
+            "type": "string",
+            "title": "Status Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status_type"
+        ],
+        "title": "PipelineStatusRef"
+      },
+      "PipelineStatusResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "status_type": {
+            "type": "string",
+            "title": "Status Type"
+          },
+          "collect_failure_reason": {
+            "type": "boolean",
+            "title": "Collect Failure Reason",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "sort_order",
+          "status_type"
+        ],
+        "title": "PipelineStatusResponse"
+      },
+      "PipelineTransitionInitiator": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "PipelineTransitionInitiator"
+      },
+      "PipelineTransitionResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "initiator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineTransitionInitiator"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_pipeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_pipeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineStatusRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineStatusRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at"
+        ],
+        "title": "PipelineTransitionResponse"
       },
       "ProjectPerson": {
         "properties": {
@@ -7437,6 +9781,52 @@
             "title": "Contact Id",
             "description": "Contact ID (required for ticket)"
           },
+          "contact_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Ids",
+            "description": "Ordered contact IDs of a lead. Required for lead. Not sent for other kinds."
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price",
+            "description": "Lead amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 3,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "Lead currency code. Required when price is set."
+          },
           "channel_uuid": {
             "anyOf": [
               {
@@ -7527,6 +9917,38 @@
                 "type": "null"
               }
             ]
+          },
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/TaskInfoContact"
+            },
+            "type": "array",
+            "title": "Contacts"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "channel_uuid": {
             "anyOf": [
@@ -7620,6 +10042,58 @@
         "type": "object",
         "title": "TaskInfoResponse"
       },
+      "TaskInfoUpdate": {
+        "properties": {
+          "contact_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Ids",
+            "description": "Replace the ordered contacts of a lead"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price",
+            "description": "Lead amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 3,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "Lead currency code"
+          }
+        },
+        "type": "object",
+        "title": "TaskInfoUpdate"
+      },
       "TaskKind": {
         "type": "string",
         "enum": [
@@ -7628,7 +10102,8 @@
           "agreement",
           "acquaintance",
           "agreement_task",
-          "ticket"
+          "ticket",
+          "lead"
         ],
         "title": "TaskKind"
       },
@@ -7765,8 +10240,15 @@
             "description": "Task description (plain text)"
           },
           "kind": {
-            "$ref": "#/components/schemas/TaskKind",
-            "description": "One of: task, meeting, agreement, acquaintance, agreement_task, ticket"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of: task, meeting, agreement, acquaintance, agreement_task, ticket, lead"
           },
           "author": {
             "anyOf": [
@@ -7944,7 +10426,14 @@
             "title": "Parent"
           },
           "access_type": {
-            "$ref": "#/components/schemas/AccessType",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccessType"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "One of: public, private, restricted"
           },
           "location": {
@@ -8010,6 +10499,28 @@
                 "type": "null"
               }
             ]
+          },
+          "pipeline": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline"
+          },
+          "pipeline_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline Status"
           },
           "chats": {
             "items": {
@@ -8142,6 +10653,150 @@
           "text"
         ],
         "title": "Text"
+      },
+      "TransitionLeadPipelineStatusRequest": {
+        "properties": {
+          "pipeline_status": {
+            "type": "integer",
+            "title": "Pipeline Status",
+            "description": "Target stage ID inside the lead's current funnel"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason",
+            "description": "Failure reason ID, required for stages that collect one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pipeline_status"
+        ],
+        "title": "TransitionLeadPipelineStatusRequest"
+      },
+      "UpdateContactRequest": {
+        "properties": {
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
+          "emails": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emails"
+          },
+          "phones": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phones"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "birthday": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birthday"
+          },
+          "responsible": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsible",
+            "description": "Responsible employee ID"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company",
+            "description": "Contact company ID. Null detaches the company when the server allows it."
+          }
+        },
+        "type": "object",
+        "title": "UpdateContactRequest"
       },
       "UpdateDirectoryRecordRequest": {
         "properties": {
@@ -8691,6 +11346,17 @@
             ],
             "title": "Agreement Steps",
             "description": "Agreement approval steps"
+          },
+          "task_info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskInfoUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lead contacts and amount. Omit to leave unchanged. Applied only to leads."
           }
         },
         "type": "object",
