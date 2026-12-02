@@ -16,6 +16,13 @@ Authentication:
     Set the key via the UPSERVICE_API_KEY environment variable. You can obtain
     a personal API key from your Upservice account settings.
 
+Multiple workspaces:
+    Each Upservice workspace has its own API key. Configure one env var per
+    workspace as UPSERVICE_API_KEY_<NAME> (e.g. UPSERVICE_API_KEY_ACME); every
+    tool then accepts an optional `workspace` argument ("acme"). The workspace
+    used when it's omitted is UPSERVICE_DEFAULT_WORKSPACE, else the plain
+    UPSERVICE_API_KEY one (named "default"), else the only configured one.
+
 Notes on coverage:
     This server aims for broad coverage of the documented endpoints. For
     request bodies with many optional/advanced fields, each tool exposes the
@@ -37,12 +44,14 @@ Notes on error handling:
 """
 
 import asyncio
+import contextvars
+import functools
 import json
 import os
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -53,11 +62,123 @@ from mcp.server.fastmcp import FastMCP
 # ---------------------------------------------------------------------------
 
 API_BASE_URL = os.environ.get("UPSERVICE_API_BASE_URL", "https://public.upservice.io").rstrip("/")
-API_KEY = os.environ.get("UPSERVICE_API_KEY", "")
 MAX_RETRIES = 3
 RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 
+LEGACY_KEY_ENV = "UPSERVICE_API_KEY"
+WORKSPACE_KEY_PREFIX = "UPSERVICE_API_KEY_"
+DEFAULT_WORKSPACE_ENV = "UPSERVICE_DEFAULT_WORKSPACE"
+LEGACY_WORKSPACE_NAME = "default"
+
+
+def _load_workspaces(env: Dict[str, str]) -> Dict[str, str]:
+    """Collect workspace name -> API key from the environment.
+
+    Each Upservice workspace needs its own API key, so every workspace is configured as
+    UPSERVICE_API_KEY_<NAME> (the name is the lowercased suffix, e.g. UPSERVICE_API_KEY_ACME
+    -> "acme"). A plain UPSERVICE_API_KEY is still honored and becomes the "default"
+    workspace, so single-key setups keep working unchanged.
+    """
+    workspaces: Dict[str, str] = {}
+    legacy = env.get(LEGACY_KEY_ENV, "").strip()
+    if legacy:
+        workspaces[LEGACY_WORKSPACE_NAME] = legacy
+    for var, value in env.items():
+        if var.startswith(WORKSPACE_KEY_PREFIX) and value.strip():
+            name = var[len(WORKSPACE_KEY_PREFIX):].strip().lower()
+            if name:
+                workspaces[name] = value.strip()
+    return dict(sorted(workspaces.items()))
+
+
+def _pick_default_workspace(workspaces: Dict[str, str], env: Dict[str, str]) -> Optional[str]:
+    """The workspace used when a tool call doesn't name one.
+
+    UPSERVICE_DEFAULT_WORKSPACE wins; otherwise the legacy UPSERVICE_API_KEY workspace;
+    otherwise the only configured workspace. With several workspaces and no explicit
+    default there is none, so every call must name its workspace instead of silently
+    writing into whichever one happens to sort first.
+    """
+    explicit = env.get(DEFAULT_WORKSPACE_ENV, "").strip().lower()
+    if explicit:
+        return explicit
+    if LEGACY_WORKSPACE_NAME in workspaces:
+        return LEGACY_WORKSPACE_NAME
+    if len(workspaces) == 1:
+        return next(iter(workspaces))
+    return None
+
+
+WORKSPACES = _load_workspaces(dict(os.environ))
+DEFAULT_WORKSPACE = _pick_default_workspace(WORKSPACES, dict(os.environ))
+
+# Set per tool call by _tool() from the call's `workspace` argument; read by _resolve_api_key().
+_active_workspace: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("upservice_workspace", default=None)
+
+
+def _resolve_api_key() -> Tuple[str, str]:
+    """Return (workspace_name, api_key) for the current tool call, or raise a RuntimeError
+    whose message tells the caller exactly what to pass or configure."""
+    if not WORKSPACES:
+        raise RuntimeError(
+            "No Upservice API key configured. Set UPSERVICE_API_KEY (single workspace) or "
+            "UPSERVICE_API_KEY_<NAME> for each workspace (e.g. UPSERVICE_API_KEY_ACME) in the "
+            "MCP server's env, then restart the MCP client."
+        )
+    available = ", ".join(WORKSPACES)
+    requested = _active_workspace.get()
+    name = requested.strip().lower() if requested and requested.strip() else DEFAULT_WORKSPACE
+    if name is None:
+        raise RuntimeError(
+            f"Several Upservice workspaces are configured ({available}) and no default is set, "
+            f"so pass `workspace` with one of them (or set {DEFAULT_WORKSPACE_ENV})."
+        )
+    if name not in WORKSPACES:
+        source = "Requested" if requested else f"Default ({DEFAULT_WORKSPACE_ENV})"
+        raise RuntimeError(f"{source} workspace '{name}' is not configured. Available: {available}.")
+    return name, WORKSPACES[name]
+
+
+def _workspace_field_description() -> str:
+    names = ", ".join(WORKSPACES) or "none configured"
+    default = f"default: {DEFAULT_WORKSPACE}" if DEFAULT_WORKSPACE else "no default, so it is required"
+    return (
+        f"Upservice workspace to run this call against ({default}). Configured workspaces: {names}. "
+        "IDs (employees, projects, tasks, ...) belong to one workspace, so keep using the same "
+        "workspace for follow-up calls on the same objects. See upservice_list_workspaces."
+    )
+
+
 mcp = FastMCP("upservice_mcp")
+
+
+class ToolInput(BaseModel):
+    """Base for every tool's input model: adds the per-call `workspace` selector.
+
+    exclude=True keeps it out of model_dump(), so it never leaks into query params or
+    request bodies that tools build from model_dump()."""
+
+    workspace: Optional[str] = Field(default=None, description=_workspace_field_description(), exclude=True)
+
+
+def _tool(**kwargs: Any):
+    """Drop-in for @mcp.tool(...) that makes the call's `workspace` argument visible to
+    _request()/_upload_file() via a context variable, so individual tools don't have to
+    thread it through by hand."""
+    register = mcp.tool(**kwargs)
+
+    def decorator(fn):
+        @functools.wraps(fn)
+        async def wrapper(params):
+            token = _active_workspace.set(params.workspace)
+            try:
+                return await fn(params)
+            finally:
+                _active_workspace.reset(token)
+
+        return register(wrapper)
+
+    return decorator
 
 
 # ---------------------------------------------------------------------------
@@ -215,18 +336,13 @@ async def _request(
     then responsible for building json_body with only explicitly-set keys (e.g. via
     model_dump(exclude_unset=True)) so unset fields aren't sent as null either.
     """
-    if not API_KEY:
-        raise RuntimeError(
-            "UPSERVICE_API_KEY is not set. Configure it as an environment variable "
-            "before starting this server (see the API Key section in Upservice "
-            "account settings)."
-        )
+    _, api_key = _resolve_api_key()
 
     clean_params = _strip_none(params) if params else None
     clean_body = (_strip_none(json_body) if strip_body_none else json_body) if json_body else None
 
     headers = {
-        "Authorization": API_KEY,
+        "Authorization": api_key,
         "Accept": "application/json",
     }
 
@@ -244,16 +360,11 @@ async def _request(
 
 async def _upload_file(path: str, file_path: str) -> Any:
     """Upload a local file to Upservice via multipart/form-data (used by the /v1/files/ endpoints)."""
-    if not API_KEY:
-        raise RuntimeError(
-            "UPSERVICE_API_KEY is not set. Configure it as an environment variable "
-            "before starting this server (see the API Key section in Upservice "
-            "account settings)."
-        )
+    _, api_key = _resolve_api_key()
     if not os.path.isfile(file_path):
         raise FileNotFoundError(f"No such file: {file_path}")
 
-    headers = {"Authorization": API_KEY, "Accept": "application/json"}
+    headers = {"Authorization": api_key, "Accept": "application/json"}
     filename = os.path.basename(file_path)
     with open(file_path, "rb") as f:
         file_bytes = f.read()
@@ -307,8 +418,9 @@ def _handle_api_error(e: Exception) -> str:
             detail = e.response.text
         if status == 401:
             return (
-                "Error: Authentication failed (401). Check that UPSERVICE_API_KEY is set "
-                "correctly and has not expired. Detail: " + str(detail)
+                "Error: Authentication failed (401). Check that the API key for this workspace "
+                "(UPSERVICE_API_KEY or UPSERVICE_API_KEY_<NAME>) is correct and has not expired. "
+                "Detail: " + str(detail)
             )
         if status == 403:
             return f"Error: Permission denied (403). Your API key may lack access to this resource. Detail: {detail}"
@@ -334,7 +446,7 @@ def _ok(data: Any) -> str:
 # Shared pagination input
 # ---------------------------------------------------------------------------
 
-class PaginationInput(BaseModel):
+class PaginationInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     limit: Optional[int] = Field(default=25, description="Page size (max 100)", ge=1, le=100)
@@ -349,6 +461,27 @@ class MentionInput(BaseModel):
 
 
 # ===========================================================================
+# WORKSPACES
+# ===========================================================================
+
+@mcp.tool(
+    name="upservice_list_workspaces",
+    annotations={"title": "List Configured Upservice Workspaces", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+)
+async def upservice_list_workspaces() -> str:
+    """List the Upservice workspaces this server has API keys for, and which one is the default.
+
+    Every other upservice_* tool takes an optional `workspace` argument naming one of these;
+    when it's omitted the default workspace is used (if there is one). Makes no API call and
+    never returns the keys themselves.
+
+    Returns:
+        str: JSON {"workspaces": [names], "default": name or null}
+    """
+    return _ok({"workspaces": list(WORKSPACES), "default": DEFAULT_WORKSPACE})
+
+
+# ===========================================================================
 # EMPLOYEES
 # ===========================================================================
 
@@ -356,7 +489,7 @@ class ListEmployeesInput(PaginationInput):
     pass
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_employees",
     annotations={"title": "List Upservice Employees", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -392,7 +525,7 @@ class ListProjectsInput(PaginationInput):
     tags_ids: Optional[List[str]] = Field(default=None, description="Filter by one or more tag UUIDs")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_projects",
     annotations={"title": "List Upservice Projects", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -417,7 +550,7 @@ async def upservice_list_projects(params: ListProjectsInput) -> str:
         return _handle_api_error(e)
 
 
-class CreateProjectInput(BaseModel):
+class CreateProjectInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     title: str = Field(..., description="Project title", max_length=512)
@@ -428,7 +561,7 @@ class CreateProjectInput(BaseModel):
     )
 
 
-@mcp.tool(
+@_tool(
     name="upservice_create_project",
     annotations={"title": "Create Upservice Project", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -455,12 +588,12 @@ async def upservice_create_project(params: CreateProjectInput) -> str:
         return _handle_api_error(e)
 
 
-class ProjectIdInput(BaseModel):
+class ProjectIdInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     project_id: int = Field(..., description="The Upservice project ID")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_project",
     annotations={"title": "Get Upservice Project", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -480,7 +613,7 @@ async def upservice_get_project(params: ProjectIdInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateProjectInput(BaseModel):
+class UpdateProjectInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     project_id: int = Field(..., description="The Upservice project ID to update")
@@ -488,7 +621,7 @@ class UpdateProjectInput(BaseModel):
     extra_fields: Optional[Dict[str, Any]] = Field(default=None, description="Additional raw fields to merge into the request body")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_project",
     annotations={"title": "Update Upservice Project", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -513,7 +646,7 @@ async def upservice_update_project(params: UpdateProjectInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_delete_project",
     annotations={"title": "Delete Upservice Project", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
 )
@@ -533,13 +666,13 @@ async def upservice_delete_project(params: ProjectIdInput) -> str:
         return _handle_api_error(e)
 
 
-class SetProjectEmployeesInput(BaseModel):
+class SetProjectEmployeesInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     project_id: int = Field(..., description="The Upservice project ID")
     employees: List[int] = Field(..., description="Employee IDs (this REPLACES the current set; Upservice requires at least one)", min_length=1)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_set_project_managers",
     annotations={"title": "Set Upservice Project Managers", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -561,7 +694,7 @@ async def upservice_set_project_managers(params: SetProjectEmployeesInput) -> st
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_set_project_members",
     annotations={"title": "Set Upservice Project Members", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -583,7 +716,7 @@ async def upservice_set_project_members(params: SetProjectEmployeesInput) -> str
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_complete_project",
     annotations={"title": "Mark Upservice Project Completed", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -613,7 +746,7 @@ class ListSprintsInput(PaginationInput):
     is_lag: Optional[bool] = Field(default=None, description="True: only delayed sprints; False: on-time sprints")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_sprints",
     annotations={"title": "List Upservice Sprints", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -636,7 +769,7 @@ async def upservice_list_sprints(params: ListSprintsInput) -> str:
         return _handle_api_error(e)
 
 
-class CreateSprintInput(BaseModel):
+class CreateSprintInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     title: str = Field(..., description="Sprint title", max_length=1024)
@@ -646,7 +779,7 @@ class CreateSprintInput(BaseModel):
     extra_fields: Optional[Dict[str, Any]] = Field(default=None, description="Additional raw fields to merge into the request body")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_create_sprint",
     annotations={"title": "Create Upservice Sprint", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -674,12 +807,12 @@ async def upservice_create_sprint(params: CreateSprintInput) -> str:
         return _handle_api_error(e)
 
 
-class SprintIdInput(BaseModel):
+class SprintIdInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     sprint_id: int = Field(..., description="The Upservice sprint ID")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_sprint",
     annotations={"title": "Get Upservice Sprint", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -699,7 +832,7 @@ async def upservice_get_sprint(params: SprintIdInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateSprintInput(BaseModel):
+class UpdateSprintInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     sprint_id: int = Field(..., description="The Upservice sprint ID to update")
@@ -709,7 +842,7 @@ class UpdateSprintInput(BaseModel):
     extra_fields: Optional[Dict[str, Any]] = Field(default=None, description="Additional raw fields to merge into the request body")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_sprint",
     annotations={"title": "Update Upservice Sprint", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -732,7 +865,7 @@ async def upservice_update_sprint(params: UpdateSprintInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_delete_sprint",
     annotations={"title": "Delete Upservice Sprint", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
 )
@@ -752,7 +885,7 @@ async def upservice_delete_sprint(params: SprintIdInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_complete_sprint",
     annotations={"title": "Complete Upservice Sprint", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -772,7 +905,7 @@ async def upservice_complete_sprint(params: SprintIdInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_activate_sprint",
     annotations={"title": "Activate Upservice Sprint", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -792,13 +925,13 @@ async def upservice_activate_sprint(params: SprintIdInput) -> str:
         return _handle_api_error(e)
 
 
-class AddTasksToSprintInput(BaseModel):
+class AddTasksToSprintInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     sprint_id: int = Field(..., description="The Upservice sprint ID")
     tasks: List[int] = Field(..., description="Task IDs to add to this sprint (at least 1)", min_length=1)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_add_tasks_to_sprint",
     annotations={"title": "Add Tasks To Upservice Sprint", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -826,7 +959,7 @@ class ListTagsInput(PaginationInput):
     query: Optional[str] = Field(default=None, description="Free-text search over tag names")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_tags",
     annotations={"title": "List Upservice Tags", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -846,7 +979,7 @@ async def upservice_list_tags(params: ListTagsInput) -> str:
         return _handle_api_error(e)
 
 
-class CreateTagInput(BaseModel):
+class CreateTagInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     name: str = Field(..., description="Tag name")
@@ -854,7 +987,7 @@ class CreateTagInput(BaseModel):
     type: Optional[TagType] = Field(default=TagType.TEXT, description="Tag value type. Defaults to 'text'.")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_create_tag",
     annotations={"title": "Create Upservice Tag", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -875,7 +1008,7 @@ async def upservice_create_tag(params: CreateTagInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateTagInput(BaseModel):
+class UpdateTagInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     tag_id: str = Field(..., description="The tag's UUID")
@@ -883,7 +1016,7 @@ class UpdateTagInput(BaseModel):
     color: Optional[str] = Field(default=None, description="New tag color")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_tag",
     annotations={"title": "Update Upservice Tag", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -904,7 +1037,7 @@ async def upservice_update_tag(params: UpdateTagInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_delete_tag",
     annotations={"title": "Delete Upservice Tag", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
 )
@@ -924,7 +1057,7 @@ async def upservice_delete_tag(params: UpdateTagInput) -> str:
         return _handle_api_error(e)
 
 
-class AssignTagInput(BaseModel):
+class AssignTagInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
 
     tag_id: str = Field(..., description="The tag's UUID")
@@ -932,7 +1065,7 @@ class AssignTagInput(BaseModel):
     entity_type: TagEntityType = Field(..., description="Type of entity being tagged: task, channel_chat, asset, contact, or attachment")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_assign_tag",
     annotations={"title": "Assign Upservice Tag", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -953,7 +1086,7 @@ async def upservice_assign_tag(params: AssignTagInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_unassign_tag",
     annotations={"title": "Unassign Upservice Tag", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
 )
@@ -980,7 +1113,7 @@ class ListEntityTagsInput(PaginationInput):
     entity_id: Union[str, int] = Field(..., description="ID of the entity (UUID string or integer ID depending on entity_type)")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_entity_tags",
     annotations={"title": "List Upservice Entity Tags", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1028,7 +1161,7 @@ class ListTasksInput(PaginationInput):
     without_sprint: Optional[bool] = Field(default=None, description="true = only tasks with no sprint, false = only tasks that have a sprint, omit = don't filter by sprint presence. true cannot be combined with sprint_id.")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_tasks",
     annotations={"title": "List Upservice Tasks", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1078,7 +1211,7 @@ async def upservice_list_tasks(params: ListTasksInput) -> str:
         return _handle_api_error(e)
 
 
-class CreateTaskInput(BaseModel):
+class CreateTaskInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     title: str = Field(..., description="Task title", min_length=2, max_length=512)
@@ -1096,7 +1229,7 @@ class CreateTaskInput(BaseModel):
     extra_fields: Optional[Dict[str, Any]] = Field(default=None, description="Additional raw fields (e.g. tags, co_responsibles, priority) to merge into the request body")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_create_task",
     annotations={"title": "Create Upservice Task", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -1130,12 +1263,12 @@ async def upservice_create_task(params: CreateTaskInput) -> str:
         return _handle_api_error(e)
 
 
-class TaskIdInput(BaseModel):
+class TaskIdInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     task_id: int = Field(..., description="The Upservice task ID")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_task",
     annotations={"title": "Get Upservice Task", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1155,7 +1288,7 @@ async def upservice_get_task(params: TaskIdInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateTaskInput(BaseModel):
+class UpdateTaskInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     task_id: int = Field(..., description="The Upservice task ID to update")
@@ -1168,7 +1301,7 @@ class UpdateTaskInput(BaseModel):
     extra_fields: Optional[Dict[str, Any]] = Field(default=None, description="Additional raw fields to merge into the request body")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_task",
     annotations={"title": "Update Upservice Task", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1197,7 +1330,7 @@ async def upservice_update_task(params: UpdateTaskInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_delete_task",
     annotations={"title": "Delete Upservice Task", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1217,7 +1350,7 @@ async def upservice_delete_task(params: TaskIdInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_task_attachments",
     annotations={"title": "Get Upservice Task Attachments", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1237,7 +1370,7 @@ async def upservice_get_task_attachments(params: TaskIdInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateTaskStatusInput(BaseModel):
+class UpdateTaskStatusInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     task_id: int = Field(..., description="The Upservice task ID")
@@ -1245,7 +1378,7 @@ class UpdateTaskStatusInput(BaseModel):
     reason: Optional[str] = Field(default=None, description="Reason/comment, typically required when cancelling/rejecting", min_length=4, max_length=2048)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_task_status",
     annotations={"title": "Update Upservice Task Status", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1266,13 +1399,13 @@ async def upservice_update_task_status(params: UpdateTaskStatusInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateTaskEstimationInput(BaseModel):
+class UpdateTaskEstimationInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     task_id: int = Field(..., description="The Upservice task ID")
     estimation: int = Field(..., description="Planned effort in minutes", ge=0)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_task_estimation",
     annotations={"title": "Update Upservice Task Estimation", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1296,7 +1429,7 @@ class GetTaskWorklogInput(PaginationInput):
     task_id: int = Field(..., description="The Upservice task ID")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_task_worklog",
     annotations={"title": "Get Upservice Task Worklog", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1323,13 +1456,13 @@ async def upservice_get_task_worklog(params: GetTaskWorklogInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateTaskWorklogInput(BaseModel):
+class UpdateTaskWorklogInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     task_id: int = Field(..., description="The Upservice task ID")
     value: int = Field(..., description="Actual effort logged, in minutes", ge=0)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_task_worklog",
     annotations={"title": "Log Upservice Task Worklog", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -1349,7 +1482,7 @@ async def upservice_update_task_worklog(params: UpdateTaskWorklogInput) -> str:
         return _handle_api_error(e)
 
 
-class AgreementActionInput(BaseModel):
+class AgreementActionInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     task_id: int = Field(..., description="The Upservice task ID (should be an agreement/agreement_task)")
     action: AgreementAction = Field(..., description="One of: progress, approved, rejected")
@@ -1357,7 +1490,7 @@ class AgreementActionInput(BaseModel):
     date_end: Optional[str] = Field(default=None, description="Optional new deadline when action='progress'")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_task_agreement_action",
     annotations={"title": "Perform Upservice Task Agreement Action", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -1383,7 +1516,7 @@ async def upservice_task_agreement_action(params: AgreementActionInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_agreement_steps",
     annotations={"title": "Get Upservice Task Agreement Steps", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1403,7 +1536,7 @@ async def upservice_get_agreement_steps(params: TaskIdInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_task_co_responsibles",
     annotations={"title": "Get Upservice Task Co-Responsibles", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1423,7 +1556,7 @@ async def upservice_get_task_co_responsibles(params: TaskIdInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_agreement_sheet",
     annotations={"title": "Get Upservice Task Agreement Sheet", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1443,7 +1576,7 @@ async def upservice_get_agreement_sheet(params: TaskIdInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_acquaintance_sheet",
     annotations={"title": "Get Upservice Task Acquaintance Sheet", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1467,7 +1600,7 @@ async def upservice_get_acquaintance_sheet(params: TaskIdInput) -> str:
 # DIRECTORIES (custom reference lists, e.g. assets/contacts catalogs)
 # ===========================================================================
 
-class ListDirectoriesInput(BaseModel):
+class ListDirectoriesInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     parent: Optional[int] = Field(default=None, description="Parent directory ID. Use 0 for root directories.")
@@ -1476,7 +1609,7 @@ class ListDirectoriesInput(BaseModel):
     manager: Optional[List[int]] = Field(default=None, description="Filter by manager employee IDs")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_directories",
     annotations={"title": "List Upservice Directories", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1498,7 +1631,7 @@ async def upservice_list_directories(params: ListDirectoriesInput) -> str:
         return _handle_api_error(e)
 
 
-class CreateDirectoryInput(BaseModel):
+class CreateDirectoryInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     title: str = Field(..., description="Directory title", max_length=255)
@@ -1506,7 +1639,7 @@ class CreateDirectoryInput(BaseModel):
     parent_id: Optional[int] = Field(default=None, description="Parent directory ID, for nested directories")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_create_directory",
     annotations={"title": "Create Upservice Directory", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -1527,12 +1660,12 @@ async def upservice_create_directory(params: CreateDirectoryInput) -> str:
         return _handle_api_error(e)
 
 
-class DirectoryIdInput(BaseModel):
+class DirectoryIdInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     directory_id: int = Field(..., description="The Upservice directory ID")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_directory",
     annotations={"title": "Get Upservice Directory", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1552,14 +1685,14 @@ async def upservice_get_directory(params: DirectoryIdInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateDirectoryInput(BaseModel):
+class UpdateDirectoryInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     directory_id: int = Field(..., description="The Upservice directory ID to update")
     title: Optional[str] = Field(default=None, description="New directory title")
     manager_id: Optional[int] = Field(default=None, description="New manager employee ID")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_directory",
     annotations={"title": "Update Upservice Directory", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1580,7 +1713,7 @@ async def upservice_update_directory(params: UpdateDirectoryInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_delete_directory",
     annotations={"title": "Delete Upservice Directory", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1615,7 +1748,7 @@ class ListDirectoryRecordsInput(PaginationInput):
     is_subscribed: Optional[bool] = Field(default=None, description="Filter by subscription status")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_directory_records",
     annotations={"title": "List Upservice Directory Records", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1639,7 +1772,7 @@ async def upservice_list_directory_records(params: ListDirectoryRecordsInput) ->
         return _handle_api_error(e)
 
 
-class CreateDirectoryRecordInput(BaseModel):
+class CreateDirectoryRecordInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     title: str = Field(..., description="Record title", max_length=250)
@@ -1650,7 +1783,7 @@ class CreateDirectoryRecordInput(BaseModel):
     extra_fields: Optional[Dict[str, Any]] = Field(default=None, description="Additional raw fields to merge into the request body")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_create_directory_record",
     annotations={"title": "Create Upservice Directory Record", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -1674,12 +1807,12 @@ async def upservice_create_directory_record(params: CreateDirectoryRecordInput) 
         return _handle_api_error(e)
 
 
-class RecordIdInput(BaseModel):
+class RecordIdInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     record_id: int = Field(..., description="The Upservice directory record ID")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_directory_record",
     annotations={"title": "Get Upservice Directory Record", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1699,7 +1832,7 @@ async def upservice_get_directory_record(params: RecordIdInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateDirectoryRecordInput(BaseModel):
+class UpdateDirectoryRecordInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     record_id: int = Field(..., description="The Upservice directory record ID to update")
@@ -1709,7 +1842,7 @@ class UpdateDirectoryRecordInput(BaseModel):
     extra_fields: Optional[Dict[str, Any]] = Field(default=None, description="Additional raw fields to merge into the request body")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_directory_record",
     annotations={"title": "Update Upservice Directory Record", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1737,7 +1870,7 @@ async def upservice_update_directory_record(params: UpdateDirectoryRecordInput) 
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_delete_directory_record",
     annotations={"title": "Delete Upservice Directory Record", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1757,7 +1890,7 @@ async def upservice_delete_directory_record(params: RecordIdInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_directory_record_relations",
     annotations={"title": "List Upservice Directory Record Relations", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1784,13 +1917,13 @@ class RelationChangeItem(BaseModel):
     is_delete: bool = Field(default=False, description="If true, removes these relations instead of adding them")
 
 
-class BulkUpdateRelationsInput(BaseModel):
+class BulkUpdateRelationsInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     record_id: int = Field(..., description="The Upservice directory record ID")
     relations: List[RelationChangeItem] = Field(..., description="List of relation changes to apply (add or remove)", min_length=1)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_bulk_update_directory_relations",
     annotations={"title": "Bulk Update Upservice Directory Record Relations", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -1832,7 +1965,7 @@ class ListContactsInput(PaginationInput):
     tags_ids: Optional[List[str]] = Field(default=None, description="Filter by one or more tag UUIDs")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_contacts",
     annotations={"title": "List Upservice Contacts", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1876,12 +2009,12 @@ async def upservice_list_contacts(params: ListContactsInput) -> str:
         return _handle_api_error(e)
 
 
-class ContactIdInput(BaseModel):
+class ContactIdInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     contact_id: int = Field(..., description="The Upservice contact ID")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_contact",
     annotations={"title": "Get Upservice Contact", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1902,7 +2035,7 @@ async def upservice_get_contact(params: ContactIdInput) -> str:
         return _handle_api_error(e)
 
 
-class CreateContactInput(BaseModel):
+class CreateContactInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     first_name: str = Field(..., description="Contact first name", min_length=1, max_length=255)
@@ -1919,7 +2052,7 @@ class CreateContactInput(BaseModel):
     company_vat_number: Optional[str] = Field(default=None, description="VAT number of the new contact company", max_length=127)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_create_contact",
     annotations={"title": "Create Upservice Contact", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -1941,7 +2074,7 @@ async def upservice_create_contact(params: CreateContactInput) -> str:
         return _handle_api_error(e)
 
 
-class UpdateContactInput(BaseModel):
+class UpdateContactInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     contact_id: int = Field(..., description="The Upservice contact ID to update")
@@ -1956,7 +2089,7 @@ class UpdateContactInput(BaseModel):
     company: Optional[int] = Field(default=None, description="Contact company ID. Omit to leave unchanged; pass null to detach the company (when the server allows it).")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_update_contact",
     annotations={"title": "Update Upservice Contact", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -1982,7 +2115,7 @@ async def upservice_update_contact(params: UpdateContactInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_archive_contact",
     annotations={"title": "Archive Upservice Contact", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True},
 )
@@ -2002,7 +2135,7 @@ async def upservice_archive_contact(params: ContactIdInput) -> str:
         return _handle_api_error(e)
 
 
-@mcp.tool(
+@_tool(
     name="upservice_restore_contact",
     annotations={"title": "Restore Upservice Contact", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -2030,7 +2163,7 @@ class ListPipelinesInput(PaginationInput):
     pass
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_pipelines",
     annotations={"title": "List Upservice Pipelines", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -2052,12 +2185,12 @@ async def upservice_list_pipelines(params: ListPipelinesInput) -> str:
         return _handle_api_error(e)
 
 
-class PipelineIdInput(BaseModel):
+class PipelineIdInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     pipeline_id: int = Field(..., description="The Upservice pipeline (sales funnel) ID")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_pipeline",
     annotations={"title": "Get Upservice Pipeline", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -2094,7 +2227,7 @@ class ListChatMessagesInput(PaginationInput):
     message_kind: Optional[str] = Field(default=None, description="Filter by message kind, if supported by the account")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_list_chat_messages",
     annotations={"title": "List Upservice Chat Messages", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -2119,7 +2252,7 @@ class GetChatMessagesInput(PaginationInput):
     room_uuid: str = Field(..., description="The chat room UUID within the channel")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_chat_messages",
     annotations={"title": "Get Upservice Channel Chat Messages", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -2143,7 +2276,7 @@ async def upservice_get_chat_messages(params: GetChatMessagesInput) -> str:
         return _handle_api_error(e)
 
 
-class SendMessageInput(BaseModel):
+class SendMessageInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     content: str = Field(..., description=f"Plain-text message content to send. {MENTION_HINT}")
@@ -2151,7 +2284,7 @@ class SendMessageInput(BaseModel):
     mentions: Optional[List[MentionInput]] = Field(default=None, description="Employees to mention in `content`. Put a `{{employee_id}}` placeholder in the content text for each mention; it will be substituted with the correct @[Name](id) syntax.")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_create_external_message",
     annotations={"title": "Create Upservice External Message", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -2172,7 +2305,7 @@ async def upservice_create_external_message(params: SendMessageInput) -> str:
         return _handle_api_error(e)
 
 
-class SendChannelMessageInput(BaseModel):
+class SendChannelMessageInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     channel_unique_identifier: str = Field(..., description="The channel's unique identifier (UUID)")
@@ -2186,7 +2319,7 @@ class SendChannelMessageInput(BaseModel):
     extra_fields: Optional[Dict[str, Any]] = Field(default=None, description="Additional raw fields (e.g. files) to merge into the request body")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_send_channel_message",
     annotations={"title": "Send Upservice Channel Message", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -2213,7 +2346,7 @@ async def upservice_send_channel_message(params: SendChannelMessageInput) -> str
         return _handle_api_error(e)
 
 
-class SendChatMessageInput(BaseModel):
+class SendChatMessageInput(ToolInput):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     channel_id: str = Field(..., description="The channel unique identifier to send into")
@@ -2223,7 +2356,7 @@ class SendChatMessageInput(BaseModel):
     mentions: Optional[List[MentionInput]] = Field(default=None, description="Employees to mention in `content`. Put a `{{employee_id}}` placeholder in the content text for each mention; it will be substituted with the correct @[Name](id) syntax.")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_send_chat_message",
     annotations={"title": "Send Upservice Chat Message", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -2264,7 +2397,7 @@ def _drive_file_guard(file_id: str) -> Optional[str]:
     return None
 
 
-class FileIdInput(BaseModel):
+class FileIdInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     file_id: str = Field(
         ...,
@@ -2275,7 +2408,7 @@ class FileIdInput(BaseModel):
     )
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_file_url",
     annotations={"title": "Get Upservice File Download URL", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )
@@ -2301,12 +2434,12 @@ async def upservice_get_file_url(params: FileIdInput) -> str:
         return _handle_api_error(e)
 
 
-class UploadFileInput(BaseModel):
+class UploadFileInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     file_path: str = Field(..., description="Absolute local filesystem path of the file to upload")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_upload_file",
     annotations={"title": "Upload Upservice File", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -2326,13 +2459,13 @@ async def upservice_upload_file(params: UploadFileInput) -> str:
         return _handle_api_error(e)
 
 
-class UploadFileToChannelInput(BaseModel):
+class UploadFileToChannelInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     channel_unique_identifier: str = Field(..., description="The channel's unique identifier (UUID)")
     file_path: str = Field(..., description="Absolute local filesystem path of the file to upload")
 
 
-@mcp.tool(
+@_tool(
     name="upservice_upload_file_to_channel",
     annotations={"title": "Upload Upservice File To External Channel", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
 )
@@ -2352,7 +2485,7 @@ async def upservice_upload_file_to_channel(params: UploadFileToChannelInput) -> 
         return _handle_api_error(e)
 
 
-class ChannelFileIdInput(BaseModel):
+class ChannelFileIdInput(ToolInput):
     model_config = ConfigDict(extra="forbid")
     channel_unique_identifier: str = Field(..., description="The channel's unique identifier (UUID)")
     file_id: str = Field(
@@ -2364,7 +2497,7 @@ class ChannelFileIdInput(BaseModel):
     )
 
 
-@mcp.tool(
+@_tool(
     name="upservice_get_channel_file_url",
     annotations={"title": "Get Upservice Channel File Download URL", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
 )

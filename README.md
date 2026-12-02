@@ -8,7 +8,7 @@ Built from the OpenAPI spec at `https://public.upservice.io/openapi.json`, verif
 
 ## What it can do
 
-68 tools covering:
+69 tools covering:
 
 - **Employees** — list employees
 - **Projects** — list, create, get, update, delete, set managers/members, mark completed
@@ -79,6 +79,23 @@ venv/bin/pip install -r requirements.txt
 ```
 
 Restart Claude Desktop afterwards. The tools will appear prefixed with `upservice_`.
+
+### Several workspaces
+
+Upservice API keys are per workspace, so for several workspaces add one key each as `UPSERVICE_API_KEY_<NAME>` (the name is up to you; it's matched case-insensitively):
+
+```json
+"env": {
+  "UPSERVICE_API_KEY_MAIN": "UPS-AAAA-...",
+  "UPSERVICE_API_KEY_CLIENT": "UPS-BBBB-...",
+  "UPSERVICE_API_KEY_SANDBOX": "UPS-CCCC-...",
+  "UPSERVICE_DEFAULT_WORKSPACE": "main"
+}
+```
+
+Every tool then takes an optional `workspace` argument (`"main"`, `"client"`, `"sandbox"`), so you can just ask Claude e.g. "list tasks in the client workspace". `upservice_list_workspaces` shows the configured names (never the keys).
+
+When `workspace` is omitted the server uses `UPSERVICE_DEFAULT_WORKSPACE`; without it, a plain `UPSERVICE_API_KEY` (shown as the `default` workspace), or the only configured workspace. With several workspaces and no default, a call that doesn't name its workspace is refused rather than guessed. An existing single `UPSERVICE_API_KEY` setup keeps working unchanged.
 
 ### Optional: custom base URL
 
